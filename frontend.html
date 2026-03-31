@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WhatsAppClone</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#ecf0f1}
+.app{display:flex;height:100vh}
+.sidebar{width:25%;background:#2c3e50;color:white;display:flex;flex-direction:column;padding:10px;overflow-y:auto}
+.sidebar h2{margin:5px 0;font-size:18px;border-bottom:1px solid #34495e;padding-bottom:5px}
+.chat-window{flex:1;display:flex;flex-direction:column;background:#ecf0f1}
+#chat-header{height:50px;background:#3498db;color:white;display:flex;align-items:center;padding:0 10px;font-weight:bold}
+#chat-messages{flex:1;overflow-y:auto;padding:10px}
+.message {padding: 10px 15px;margin: 5px;border-radius: 20px;max-width: 60%;word-wrap: break-word;box-shadow: 2px 2px 6px rgba(0,0,0,0.2);}
+.from-me { background:#3498db; color:white; margin-left:auto; text-align:right; }
+.from-them { background:#2ecc71; color:white; margin-right:auto; text-align:left; }
+input, button{padding:10px;font-size:16px}
+#message-input{flex:1;border:none;border-radius:10px;margin-right:5px}
+input:focus{outline:none}
+button{border:none;background:#2ecc71;color:white;border-radius:10px;cursor:pointer}
+button:hover{background:#27ae60}
+.input-area{display:flex;padding:10px;background:#ecf0f1}
+.contact-btn, .group-btn{width:100%;margin:2px 0;padding:5px;border:none;border-radius:5px;background:#34495e;color:white;cursor:pointer;text-align:left}
+.contact-btn:hover, .group-btn:hover{background:#1abc9c}
+</style>
+</head>
+<body>
+<div class="app">
+    <div class="sidebar">
+        <h2>Contacts</h2>
+        <div id="contacts"></div>
+        <input type="text" id="new-contact" placeholder="Add contact">
+        <button onclick="addContact()">Add Contact</button>
+        <h2>Groups</h2>
+        <div id="groups"></div>
+        <input type="text" id="new-group" placeholder="Group name">
+        <input type="text" id="group-members" placeholder="Members comma-separated">
+        <button onclick="createGroup()">Create Group</button>
+    </div>
+    <div class="chat-window">
+        <div id="chat-header">Select Contact</div>
+        <div id="chat-messages"></div>
+        <div class="input-area">
+            <input type="text" id="message-input" placeholder="Type message">
+            <button onclick="sendMessage()">Send</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentChat = null;
+let username = null;
+
+function loginPrompt(){
+    username = prompt("Enter your username:");
+    let password = prompt("Enter password:");
+    fetch("/login", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({username,password})})
+    .then(r => r.json()).then(d => {
+        if(d.status==="success"){ loadContacts(); loadGroups(); startRefresh(); }
+        else if(d.status==="signup"){ alert("User not found. Signing up automatically."); signupUser(username,password); }
+        else { alert(d.message); loginPrompt(); }
+    });
+}
+
+function signupUser(username,password){
+    fetch("/signup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password})})
+    .then(r=>r.json()).then(d=>{if(d.status==="success"){alert("Signup successful!"); loginPrompt();}});
+}
+
+function addContact(){
+    let contact = document.getElementById("new-contact").value;
+    fetch("/add_contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({owner:username,contact})})
+    .then(r=>r.json()).then(d=>{if(d.status==="success"){loadContacts();} else{alert(d.message);}});
+}
+
+function createGroup(){
+    let group_name=document.getElementById("new-group").value;
+    let members=document.getElementById("group-members").value.split(",");
+    fetch("/create_group",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({group_name,members,owner:username})})
+    .then(r=>r.json()).then(d=>{if(d.status==="success"){loadGroups();} else{alert(d.message);}});
+}
+
+function loadContacts(){
+    fetch(`/get_contacts?username=${username}`).then(r=>r.json()).then(d=>{
+        let container=document.getElementById("contacts"); container.innerHTML="";
+        d.forEach(c=>{let btn=document.createElement("button"); btn.className="contact-btn"; btn.innerText=c.contact_username; btn.onclick=()=>{currentChat=c.contact_username; document.getElementById("chat-header").innerText="Chat with "+currentChat;}; container.appendChild(btn);});
+    });
+}
+
+function loadGroups(){
+    fetch(`/get_groups?username=${username}`).then(r=>r.json()).then(d=>{
+        let container=document.getElementById("groups"); container.innerHTML="";
+        d.forEach(g=>{let btn=document.createElement("button"); btn.className="group-btn"; btn.innerText=g.group_name; btn.onclick=()=>{currentChat=g.group_name; document.getElementById("chat-header").innerText="Group: "+currentChat;}; container.appendChild(btn);});
+    });
+}
+
+function sendMessage(){
+    let msg=document.getElementById("message-input").value;
+    if(!currentChat||!msg)return;
+    fetch("/send_message",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({from:username,to:currentChat,message:msg})});
+    document.getElementById("message-input").value="";
+}
+
+function refreshMessages(){
+    if(!currentChat)return;
+    fetch(`/get_messages?username=${username}&contact=${currentChat}`).then(r=>r.json()).then(d=>{
+        let container=document.getElementById("chat-messages"); container.innerHTML="";
+        d.forEach(m=>{let div=document.createElement("div"); div.className=(m.from===username)?"message from-me":"message from-them"; div.innerText=m.from+": "+m.message; container.appendChild(div); container.scrollTop=container.scrollHeight;});
+    });
+}
+
+function startRefresh(){ setInterval(refreshMessages,500); }
+
+window.onload=loginPrompt;
+</script>
+</body>
+</html>
